@@ -1,6 +1,10 @@
-// Weekly contact-form health check.
+// Contact-form health check.
 // Sends a clearly marked test message through the same Resend key and
 // from/to addresses the contact form action uses (app/utils/server/contact-email.server.ts).
+//
+// Weekly run: goes to CONTACT_TO_EMAIL, proving mail reaches the real inbox.
+// Daily run:  sets FORM_TEST_TO_EMAIL, so it goes only to that address and the
+//             contact inbox isn't sent a test every day.
 //
 // Run inside the production container, where the env vars and
 // node_modules live:
@@ -18,11 +22,15 @@ if (missing.length) {
 
 const sentAt = new Date().toLocaleString('en-US', { timeZone: 'America/Denver', dateStyle: 'full', timeStyle: 'short' })
 
+const override = process.env.FORM_TEST_TO_EMAIL?.trim()
+const cadence = override ? 'daily' : 'weekly'
+const to = override ? [ override ] : process.env.CONTACT_TO_EMAIL.split(',').map(address => address.trim())
+
 const { data, error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
   from: `"Husky Website" <${ process.env.CONTACT_FROM_EMAIL }>`,
-  to: process.env.CONTACT_TO_EMAIL.split(',').map(address => address.trim()),
-  subject: '[TEST] Weekly contact form check',
-  text: `This is the automated weekly test of the huskydrilling.com contact form, sent ${ sentAt }. If you got this, the form's email delivery is working. No action needed.`
+  to,
+  subject: `[TEST] ${ cadence === 'daily' ? 'Daily' : 'Weekly' } contact form check`,
+  text: `This is the automated ${ cadence } test of the huskydrilling.com contact form, sent ${ sentAt }. If you got this, the form's email delivery is working. No action needed.`
 })
 
 if (error) {

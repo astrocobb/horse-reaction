@@ -1,0 +1,33 @@
+name: Daily contact form test
+on:
+  schedule:
+    # Every day 15:00 UTC (8 AM MST / 9 AM MDT)
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  send-test:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.PRIVATE_KEY }}
+      - name: Add host key
+        run: ssh-keyscan -H huskydrilling.com >> ~/.ssh/known_hosts
+      - name: Send test email to the owner only
+        env:
+          # The repo is public, so the address lives in a secret, not in this file.
+          FORM_TEST_TO_EMAIL: ${{ secrets.FORM_TEST_TO_EMAIL }}
+        run: |
+          # Without the override the script falls back to CONTACT_TO_EMAIL,
+          # which would send the contact inbox a test every day.
+          if [ -z "${FORM_TEST_TO_EMAIL//[[:space:]]/}" ]; then
+            echo "::error::The FORM_TEST_TO_EMAIL secret is not set"
+            exit 1
+          fi
+          ssh astro@huskydrilling.com \
+            "docker exec -i -w /app -e FORM_TEST_TO_EMAIL=$(printf %q "$FORM_TEST_TO_EMAIL") huskydrilling node --input-type=module -" \
+            < scripts/form-test.mjs
